@@ -205,3 +205,8 @@ Baixe só o que você tem direito de guardar e respeite as regras de cada site. 
 
 Drop is an independent project, not affiliated with yt-dlp, FFmpeg, or the sites it works with. Third-party licenses are in [`licenses`](licenses).
 O Drop é um projeto independente, sem ligação com o yt-dlp, o FFmpeg ou os sites aceitos. As licenças de terceiros estão em [`licenses`](licenses).
+
+## Contributors / Contribuidores
+
+- [Luiz0604](https://github.com/Luiz0604): creator, ideas, and direction / criador, ideias e direção
+- [Claude](https://github.com/claude), Anthropic's AI, through [Claude Code](https://claude.com/claude-code): code, tests, and guides / IA da Anthropic, pelo Claude Code: código, testes e guias
