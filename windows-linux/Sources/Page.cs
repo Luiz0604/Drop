@@ -200,7 +200,7 @@ public sealed class PageMedia
             string? json = null, error = null;
             string[] args = [.. Engine.Base, "--no-warnings", "--flat-playlist", "--playlist-end", "200", "-J", o.Playlist ? "--yes-playlist" : "--no-playlist",
                 .. Engine.Selection(o), .. referer ? Engine.Referer(Url) : [],
-                .. cookies != null ? ["--cookies", cookies] : Store.Shared.Data.Browser is { Length: > 0 } b ? new[] { "--cookies-from-browser", b } : [], "--", link];
+                .. cookies != null ? ["--cookies", cookies] : Store.Shared.LoginSource is { Length: > 0 } b ? new[] { "--cookies-from-browser", b } : [], "--", link];
             await Task.Run(() => Engine.Run(args, l => { if (l.StartsWith('{')) json = l; else if (Event.Parse(l) is Event.Error e) error ??= Problems.Find(e.Message)?.Text(null) ?? e.Message; }, stop.Token));
             if (json == null) return ([], error ?? Tr("Não consegui analisar esta página.", "Couldn't analyze this page."));
             return (await Task.Run(() => Parse(JsonDocument.Parse(json).RootElement, link)), null);

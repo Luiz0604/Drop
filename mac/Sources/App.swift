@@ -518,11 +518,11 @@ struct SettingsView: View {
                         "Applies to each download, starting with the next one: with \(store.maxConcurrent) at once, the total can reach \(Engine.size(Double(store.speedLimit * store.maxConcurrent) * 1000))/s. Clips don't follow the limit."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Picker(tr("Usar login do navegador", "Use login from browser"), selection: $store.browser) {
-                Text(tr("Não usar", "Don't use")).tag("")
+            Picker(tr("Usar também o login do", "Also use login from"), selection: $store.browser) {
+                Text(tr("Nenhum outro", "No other browser")).tag("")
                 ForEach(Engine.browsers, id: \.id) { Text($0.name).tag($0.id) }
             }
-            Text(tr("Para vídeos que só abrem com sua conta. Lê os cookies desse navegador neste Mac; o macOS pode pedir autorização.", "For videos that only open with your account. Reads that browser's cookies on this Mac; macOS may ask for permission."))
+            Text(tr("Quando um site exige conta, o Drop usa o login feito no navegador dele. Se escolher outro, os cookies desse navegador são lidos primeiro; o macOS pode pedir autorização.", "When a site requires an account, Drop uses the login from its own browser. If you choose another, that browser's cookies are read first; macOS may ask for permission."))
                 .font(.caption).foregroundStyle(.secondary)
             LabeledContent(tr("Navegador do Drop", "Drop's browser")) {
                 Button(tr("Sair das contas e limpar dados", "Sign out and clear data")) { Task { await Browser.shared.clearData() } }

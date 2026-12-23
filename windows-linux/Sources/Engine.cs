@@ -101,7 +101,7 @@ public static class Problems
     public static string Text(this Problem p, string? detail) => p switch
     {
         Problem.Drm => Tr("Este vídeo é protegido por DRM e não pode ser baixado.", "This video is DRM-protected and can't be downloaded."),
-        Problem.Browser => Tr("Não consegui ler o login desse navegador. Use o navegador do Drop ou o Firefox.", "Couldn't read that browser's login. Use Drop's browser or Firefox."),
+        Problem.Browser => Tr("Não consegui ler o login do outro navegador. Entre na sua conta pelo navegador do Drop.", "Couldn't read the other browser's login. Sign in with Drop's browser."),
         Problem.Login => Tr("O site exige login para este vídeo. Entre na sua conta pelo navegador do Drop ou use o login de outro navegador.",
             "The site requires you to sign in for this video. Sign in with Drop's browser or use another browser's login."),
         Problem.Busy => Tr("O site recusou por excesso de pedidos. Espere alguns minutos e tente de novo.", "The site refused because of too many requests. Wait a few minutes and try again."),
@@ -136,6 +136,7 @@ public sealed class Item
     public bool NoSubtitles { get; set; }   // o vídeo não tem legenda no idioma escolhido
     public DateTime Added { get; set; } = DateTime.Now;
     public bool Session { get; set; }       // usar o login feito no navegador do Drop
+    public Problem? Refused { get; set; }  // por que passou a usar o login do Drop sozinho
     public string? Page { get; set; }       // página onde a mídia estava
     public string? Name { get; set; }       // título da página, para mídia sem nome próprio
     public bool MissingSubtitles { get; set; }
@@ -149,7 +150,7 @@ public sealed class Item
     public bool NoChapters { get; set; }    // pediu para separar, mas o vídeo não tem capítulos
     public bool Restart { get; set; }       // opções mudaram: não aproveitar o arquivo parcial
     [JsonIgnore] public bool Active => Status is Status.Running or Status.Processing;
-    [JsonIgnore] public bool NeedsLogin => Status == Status.Failed && (Problem == DropApp.Problem.Login || Error?.Contains("exige login") == true);
+    [JsonIgnore] public bool NeedsLogin => Status == Status.Failed && (Problem is DropApp.Problem.Login or DropApp.Problem.Browser || Error?.Contains("exige login") == true);
     [JsonIgnore] public string Headline => Completes != null && !Title.StartsWith("Legendas: ") ? Tr("Legendas: ", "Subtitles: ") + Title : Options.Clip is { } c ? $"{Title} ({c.Label})" : Title;
     /// <summary>Situação na fila.</summary>
     [JsonIgnore] public string Note => Status switch
@@ -617,7 +618,7 @@ public static class Updater
     static async Task<string> Install(bool automatic)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Drop/1.4");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Drop/1.4.1");
         var tag = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")).RootElement.Str("tag_name");
         if (tag == null || !tag.All(c => char.IsAsciiDigit(c) || c == '.')) return Tr("Não entendi a resposta do GitHub.", "Couldn't understand GitHub's response.");
         var newest = Available[0].Version;

@@ -21,7 +21,7 @@ Baixador de vídeo e áudio. yt-dlp, ffmpeg e QuickJS vão junto; não é precis
 - Só os novos (com Playlist inteira ligada): baixa apenas o que ainda não baixou daquela playlist ou canal, naquele formato, mesmo que o arquivo tenha sido apagado. No Histórico, o botão de setas procura vídeos novos. Em canais, que listam do mais novo para o mais antigo, a numeração recomeça a cada busca; use nomes sem número.
 - Limite de velocidade: em Ajustes; vale para cada download. Trechos não seguem o limite.
 - Português ou inglês: Ajustes → Idioma do app (Settings → App language).
-- Globo: navegador próprio, com login separado dos outros navegadores.
+- Globo: navegador próprio, com login separado dos outros navegadores. Quando um site exige conta, o login feito nele também vale para os links colados.
 - Motor (yt-dlp): a cada abertura o Drop procura uma versão mais nova, confere o arquivo oficial e instala. Ficam guardadas a original e as 4 baixadas mais novas. Se um site parar de funcionar depois disso: Ajustes → Motor → escolha uma versão anterior.
 - No Windows, o Chrome e o Edge não deixam outros programas ler o login; use o navegador do Drop ou o Firefox.
 - Vídeos com DRM (Netflix etc.) não são suportados.

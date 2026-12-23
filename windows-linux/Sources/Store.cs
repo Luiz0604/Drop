@@ -153,7 +153,9 @@ public sealed class Store
             cooldown.Remove(s);
             foreach (var j in Queue.Where(j => j.RetryAt == null && Engine.Site(j.Url) == s)) j.HeldUntil = null;
         }
-        i.Status = Status.Waiting; i.Error = null; i.Problem = null; i.RetryAt = i.HeldUntil = null; i.Attempts = 0;
+        // A pessoa pode ter liberado o acesso ao outro navegador.
+        if (i is { Status: Status.Failed, Refused: Problem.Browser }) { unreadable = false; i.Session = false; }
+        i.Status = Status.Waiting; i.Error = null; i.Problem = null; i.RetryAt = i.HeldUntil = null; i.Attempts = 0; i.Refused = null;
         Commit();
     }
     /// <summary>Troca formato, qualidade, legendas ou pasta de um item que ainda não está baixando.</summary>
@@ -170,9 +172,13 @@ public sealed class Store
     }
     public void UseLogin(string browser)
     {
-        Data.Browser = browser;
-        foreach (var i in Queue.Where(q => q.NeedsLogin).ToList()) Resume(i.Id);
+        SetBrowser(browser);
+        foreach (var i in Queue.Where(q => q.NeedsLogin).ToList()) { i.Session = false; Resume(i.Id); }
     }
+    public void SetBrowser(string browser) { Data.Browser = browser; unreadable = false; Save(); }
+    bool unreadable;   // não deu para ler o login do outro navegador: não insistir a cada link
+    /// <summary>Outro navegador lido primeiro. O do Drop entra sozinho quando este falha ou o site exige conta.</summary>
+    public string LoginSource => unreadable ? "" : Data.Browser;
     public void Remove(Guid id) { Stop(id); Queue.RemoveAll(i => i.Id == id); Commit(); }
     public void Forget(Guid id) { History.RemoveAll(i => i.Id == id); Commit(); }
     public void ClearHistory() { History.Clear(); Commit(); }
@@ -213,11 +219,18 @@ public sealed class Store
         try
         {
             if (i.Session) cookies = await Session.CookieFile(i.Url, i.Page);
+            if (i.Refused == Problem.Login && cookies == null)
+            {
+                // O site exige conta e ninguém entrou nela pelo Drop: repetir o pedido não adianta.
+                running.Remove(id);
+                if (i.Active) { i.Session = false; i.Refused = null; i.Status = Status.Failed; i.Problem = Problem.Login; i.Error = ""; }
+                Commit(); return;
+            }
             Engine.Listing? listing = null;
-            if (i.Options.Playlist && !stop.IsCancellationRequested) listing = await Task.Run(() => Engine.List(i, Data.Browser, cookies, stop.Token));
+            if (i.Options.Playlist && !stop.IsCancellationRequested) listing = await Task.Run(() => Engine.List(i, i.Refused != null ? "" : LoginSource, cookies, stop.Token));
             i.Found = listing is { Single: false }; i.PlaylistTitle = listing?.Entries.Select(e => e.ListTitle).FirstOrDefault(t => t != "");
             if (!stop.IsCancellationRequested)
-                code = await Task.Run(() => Engine.Run(Engine.Arguments(i, Data.Fragments, Data.Browser, cookies, listing, Data.SpeedLimit), l =>
+                code = await Task.Run(() => Engine.Run(Engine.Arguments(i, Data.Fragments, i.Refused != null ? "" : LoginSource, cookies, listing, Data.SpeedLimit), l =>
                 {
                     keeper.Read(l);
                     if (Event.Parse(l) is { } e) Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested || e is Event.File) Apply(e, i); });   // um vídeo pode terminar no instante da pausa
@@ -287,6 +300,13 @@ public sealed class Store
         else
         {
             if (i.Problem == Problem.Busy && Postpone(i)) return;
+            if (i.Problem == Problem.Login && !i.Session || i.Problem == Problem.Browser && i.Refused == null)
+            {
+                // Tenta de novo, uma vez, com o login feito no navegador do Drop.
+                if (i.Problem == Problem.Browser) unreadable = true;
+                i.Session = true; i.Refused = i.Problem; i.Status = Status.Waiting; i.Error = null; i.Problem = null;
+                return;
+            }
             i.Status = Status.Failed; i.Fraction = null;
             if (i.Error == null) { i.Problem = code == 0 ? Problem.Nothing : Problem.Exit; i.Error = code.ToString(); }
         }

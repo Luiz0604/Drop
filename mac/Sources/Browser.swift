@@ -144,12 +144,18 @@ import WebKit
 
     static func discardCookieFiles() { try? FileManager.default.removeItem(at: cookieDir) }
 
+    private static func cookies(for links: [String?]) async -> [HTTPCookie] {
+        let sites = Set(links.compactMap(Engine.site))
+        return await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+            .filter { Engine.site("https://" + $0.domain.drop { $0 == "." }).map(sites.contains) ?? false }
+    }
+    /// Há alguma sessão deste site no navegador do Drop?
+    static func hasLogin(for links: [String?]) async -> Bool { await !cookies(for: links).isEmpty }
+
     /// Grava a sessão em um arquivo temporário que só este usuário lê; é apagado quando o download termina.
     /// Leva só os cookies dos sites envolvidos no download.
     static func cookieFile(for links: [String?]) async -> URL? {
-        let sites = Set(links.compactMap(Engine.site))
-        let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-            .filter { Engine.site("https://" + $0.domain.drop { $0 == "." }).map(sites.contains) ?? false }
+        let cookies = await cookies(for: links)
         let lines = cookies.filter { c in ![c.name, c.value, c.domain, c.path].contains { $0.contains { "\t\r\n".contains($0) } } }.map { c in
             [(c.isHTTPOnly ? "#HttpOnly_" : "") + c.domain, c.domain.hasPrefix(".") ? "TRUE" : "FALSE", c.path,
              c.isSecure ? "TRUE" : "FALSE", String(Int(c.expiresDate?.timeIntervalSince1970 ?? 0)), c.name, c.value]

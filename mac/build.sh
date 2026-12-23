@@ -21,8 +21,8 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleExecutable</key><string>Drop</string>
 <key>CFBundleIconFile</key><string>Drop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.4</string>
-<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleShortVersionString</key><string>1.4.1</string>
+<key>CFBundleVersion</key><string>6</string>
 <key>DropEngineVersion</key><string>$ENGINE</string>
 <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
 <key>CFBundleLocalizations</key><array><string>pt-BR</string><string>en</string></array>

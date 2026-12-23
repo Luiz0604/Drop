@@ -300,9 +300,9 @@ public sealed class SettingsWindow : Window
             Field(Tr("Limite de velocidade", "Speed limit"), Ui.Choice(Tr("Limite de velocidade", "Speed limit"),
                 [(0, Tr("Sem limite", "No limit")), .. new[] { 500, 1000, 2000, 5000, 10_000, 20_000 }.Select(k => (k, Engine.Size(k * 1000.0) + "/s"))], d.SpeedLimit, v => { d.SpeedLimit = v; s.Save(); limitNote.IsVisible = v > 0; })),
             limitNote,
-            Field(Tr("Usar login do navegador", "Use login from browser"), Ui.Choice(Tr("Navegador", "Browser"), [("", Tr("Não usar", "Don't use")), .. Engine.Browsers], d.Browser, b => { d.Browser = b; s.Save(); })),
-            Note(OperatingSystem.IsWindows() ? Tr("Para vídeos que só abrem com sua conta. No Windows, o Chrome e o Edge não deixam outros programas ler o login; use o Firefox ou o navegador do Drop.", "For videos that only open with your account. On Windows, Chrome and Edge don't let other programs read the login; use Firefox or Drop's browser.")
-                : Tr("Para vídeos que só abrem com sua conta. Lê os cookies desse navegador neste computador.", "For videos that only open with your account. Reads that browser's cookies on this computer.")),
+            Field(Tr("Usar também o login do", "Also use login from"), Ui.Choice(Tr("Navegador", "Browser"), [("", Tr("Nenhum outro", "No other browser")), .. Engine.Browsers], d.Browser, s.SetBrowser)),
+            Note(OperatingSystem.IsWindows() ? Tr("Quando um site exige conta, o Drop usa o login feito no navegador dele. Se escolher outro, ele é lido primeiro. No Windows, o Chrome e o Edge não permitem essa leitura.", "When a site requires an account, Drop uses the login from its own browser. If you choose another, it is read first. On Windows, Chrome and Edge don't allow this.")
+                : Tr("Quando um site exige conta, o Drop usa o login feito no navegador dele. Se escolher outro, os cookies desse navegador são lidos primeiro.", "When a site requires an account, Drop uses the login from its own browser. If you choose another, that browser's cookies are read first.")),
             Field(Tr("Navegador do Drop", "Drop's browser"), Ui.Button(Tr("Sair das contas e limpar dados", "Sign out and clear data"), async () => { await BrowserWindow.ClearData(); status.Text = Tr("Contas do navegador do Drop encerradas.", "Signed out of all accounts in Drop's browser."); status.IsVisible = true; })),
             status,
             Field(Tr("Motor", "Engine"), engine), engineStatus,

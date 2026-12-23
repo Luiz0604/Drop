@@ -151,13 +151,14 @@ enum Problem: String, Codable {
         else if e.lowercased().contains("unable to create directory") || e.contains("unable to open for writing") { self = .folder }
         else { return nil }
     }
+    var aboutLogin: Bool { self == .login || self == .browser || self == .safari }
     func text(_ detail: String?) -> String {
         switch self {
         case .drm: tr("Este vídeo é protegido por DRM e não pode ser baixado.", "This video is DRM-protected and can't be downloaded.")
         case .safari: tr("O macOS bloqueou a leitura do login do Safari. Libere o Drop em Ajustes do Sistema → Privacidade e Segurança → Acesso Total ao Disco, ou use outro navegador.",
                          "macOS blocked access to your Safari login. Allow Drop in System Settings → Privacy & Security → Full Disk Access, or use another browser.")
-        case .browser: tr("Não consegui ler o login desse navegador. Abra-o, entre na sua conta e autorize o acesso quando o macOS pedir.",
-                          "Couldn't read that browser's login. Open it, sign in to your account, and allow access when macOS asks.")
+        case .browser: tr("Não consegui ler o login do outro navegador. Entre na sua conta pelo navegador do Drop.",
+                          "Couldn't read the other browser's login. Sign in with Drop's browser.")
         case .login: tr("O site exige login para este vídeo. Entre na sua conta pelo navegador do Drop ou use o login de outro navegador.",
                         "The site requires you to sign in for this video. Sign in with Drop's browser or use another browser's login.")
         case .busy: tr("O site recusou por excesso de pedidos. Espere alguns minutos e tente de novo.", "The site refused because of too many requests. Wait a few minutes and try again.")
@@ -206,7 +207,8 @@ struct Item: Identifiable, Codable {
     var session: Bool?      // usar o login feito nele
     var page: String?       // página onde a mídia estava
     var name: String?       // título da página, para mídia sem nome próprio
-    var needsLogin: Bool { status == .failed && (problem == .login || error?.contains("exige login") == true) }
+    var refused: Problem?   // por que passou a usar o login do Drop sozinho
+    var needsLogin: Bool { status == .failed && (problem?.aboutLogin == true || error?.contains("exige login") == true) }
 
     var headline: String { plainHeadline + (options.clip.map { " (\($0.label))" } ?? "") }
     private var plainHeadline: String { completes != nil && !title.hasPrefix("Legendas: ") ? tr("Legendas: ", "Subtitles: ") + title : title }
@@ -560,8 +562,10 @@ final class Keeper {
     /// Limite de velocidade de cada download, em KB/s (0 = sem limite).
     @Published var speedLimit: Int { didSet { UserDefaults.standard.set(speedLimit, forKey: "speedLimit") } }
 
-    /// Navegador cujo login é usado (vazio = nenhum).
-    @Published var browser: String { didSet { UserDefaults.standard.set(browser, forKey: "browser") } }
+    /// Outro navegador cujo login é usado primeiro (vazio = nenhum). O do Drop entra sozinho quando este falha ou o site exige conta.
+    @Published var browser: String { didSet { UserDefaults.standard.set(browser, forKey: "browser"); unreadable = false } }
+    private var unreadable = false   // não deu para ler o login dele: não insistir a cada link
+    private var loginSource: String { unreadable ? "" : browser }
 
     private var processes: [UUID: Process] = [:]
     private var buffers: [UUID: Data] = [:]
@@ -675,7 +679,11 @@ final class Keeper {
             cooldown[s] = nil
             for j in queue.indices where queue[j].retryAt == nil && Engine.site(queue[j].url) == s { queue[j].heldUntil = nil }
         }
-        update(id) { $0.status = .waiting; $0.error = nil; $0.problem = nil; $0.retryAt = nil; $0.heldUntil = nil; $0.attempts = nil }
+        if let i = queue.first(where: { $0.id == id }), i.status == .failed, i.refused == .browser || i.refused == .safari {
+            // A pessoa pode ter liberado o acesso ao outro navegador.
+            unreadable = false; update(id) { $0.session = nil }
+        }
+        update(id) { $0.status = .waiting; $0.error = nil; $0.problem = nil; $0.retryAt = nil; $0.heldUntil = nil; $0.attempts = nil; $0.refused = nil }
         persist(); pump()
     }
     /// Troca formato, qualidade, legendas ou pasta de um item que ainda não está baixando.
@@ -694,7 +702,7 @@ final class Keeper {
     /// Passa a usar o login do navegador e refaz tudo que falhou por falta dele.
     func useLogin(_ browser: String) {
         self.browser = browser
-        queue.filter(\.needsLogin).forEach { resume($0.id) }
+        queue.filter(\.needsLogin).forEach { i in update(i.id) { $0.session = nil }; resume(i.id) }
     }
     func remove(_ id: UUID) {
         stop(id); queue.removeAll { $0.id == id }
@@ -764,10 +772,19 @@ final class Keeper {
         }
         guard item.session == true || item.options.playlist else { return launch(item, cookies: nil, listing: nil) }
         starting[item.id] = Task {
+            if item.refused == .login, await !Browser.hasLogin(for: [item.url, item.page]) {
+                // O site exige conta e ninguém entrou nela pelo Drop: repetir o pedido não adianta.
+                starting[item.id] = nil
+                if queue.first(where: { $0.id == item.id })?.status == .running {
+                    update(item.id) { $0.session = nil; $0.refused = nil; $0.status = .failed; $0.problem = .login; $0.error = "" }
+                    notify(tr("Download falhou", "Download failed"), item.title)
+                }
+                persist(); return pump()
+            }
             let file = item.session == true ? await Browser.cookieFile(for: [item.url, item.page]) : nil
             var listing: Engine.Listing?
             if item.options.playlist,
-               let out = try? await Engine.output(Engine.listArguments(item, browser: browser, cookies: file?.path), timeout: 180) {
+               let out = try? await Engine.output(Engine.listArguments(item, browser: loginSource, cookies: file?.path), timeout: 180) {
                 listing = .parse(String(decoding: out, as: UTF8.self))
             }
             let stopped = Task.isCancelled
@@ -782,7 +799,7 @@ final class Keeper {
         let id = item.id, p = Process(), pipe = Pipe()
         update(id) { $0.found = listing.map { !$0.single }; $0.playlistTitle = listing?.entries.first.flatMap { $0.listTitle.isEmpty ? nil : $0.listTitle } }
         p.executableURL = URL(fileURLWithPath: Engine.ytdlp)
-        p.arguments = Engine.arguments(item: item, fragments: fragments, browser: browser, cookies: cookies?.path, listing: listing, limit: speedLimit)
+        p.arguments = Engine.arguments(item: item, fragments: fragments, browser: loginSource, cookies: cookies?.path, listing: listing, limit: speedLimit)
         p.environment = Engine.environment
         p.standardOutput = pipe
         p.standardError = pipe
@@ -883,6 +900,15 @@ final class Keeper {
             notify(tr("Nada novo", "Nothing new"), item.title)
         } else {
             if queue[i].problem == .busy, postpone(i) { return }
+            if let p = queue[i].problem, p.aboutLogin, queue[i].session != true {
+                // Tenta de novo, uma vez, com o login feito no navegador do Drop.
+                if p != .login { unreadable = true }
+                queue[i].session = true; queue[i].refused = p
+                queue[i].status = .waiting; queue[i].error = nil; queue[i].problem = nil
+                return
+            }
+            // Sem conta no Drop, a saída ainda é liberar o Safari: é isso que a mensagem precisa dizer.
+            if queue[i].problem == .login, queue[i].refused == .safari { queue[i].problem = .safari }
             queue[i].status = .failed
             queue[i].fraction = nil
             if queue[i].error == nil { queue[i].problem = code == 0 ? .nothing : .exit; queue[i].error = String(code) }
